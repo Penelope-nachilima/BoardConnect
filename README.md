@@ -109,13 +109,13 @@ The debug APK is generated at:
 
 app/build/outputs/apk/debug/app-debug.apk
 
-## Firebase Notes
+Firebase Notes
 
 The project includes Firebase dependencies and a service class for Firebase Authentication, Cloud Firestore, and Firebase Storage. The app also includes sample in-app data so the main project workflows still work if Firebase is not reachable or if the Firebase project is not configured on another machine.
 
 For production use, configure your own Firebase project, add the correct `google-services.json`, and secure Firestore/Storage rules before publishing.
 
-## Suggested 2-Minute Project Video Flow
+Suggested 2-Minute Project Video Flow
 
 1. Show the app launching and the BoardConnect login screen.
 2. Log in using student@boardconnect.com.
@@ -124,7 +124,7 @@ For production use, configure your own Firebase project, add the correct `google
 5. Log out or return, then show the landlord dashboard adding/toggling a listing.
 6. Log in as admin and approve a landlord or remove a listing.
 
-## Presentation Notes
+ Presentation Notes
 
 BoardConnect solves a common student problem: finding safe, affordable, and nearby accommodation. The project includes the full marketplace idea with three roles:
 
