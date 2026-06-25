@@ -28,17 +28,17 @@ BoardConnect is a Kotlin Android mobile application for helping students find bo
 
 Use any password with at least 6 characters.
 
-| Role | Email |
-| --- | --- |
-| Student | `student@boardconnect.com` |
-| Landlord | `landlord@boardconnect.com` |
-| Admin | `admin@boardconnect.com` |
+ Role and Email 
+
+Student: student@boardconnect.com
+Landlord: landlord@boardconnect.com
+Admin: admin@boardconnect.com and penelopenachilima26@gmail.com
 
 You can also create a new account from the app. If Firebase is unavailable, the app can still be tested using the selected role.
 
 ## Screens and Workflows
 
-### Student
+Student
 
 1. Log in as a student.
 2. Search for boarding houses by campus, city, price, and amenities.
@@ -46,14 +46,14 @@ You can also create a new account from the app. If Firebase is unavailable, the 
 4. Open a boarding house to view details.
 5. Save a favorite, add a review, call/SMS the landlord, or open directions in Google Maps.
 
-### Landlord
+Landlord
 
 1. Log in as a landlord.
 2. View existing listings.
 3. Add a new property with price, address, university, room count, amenities, and rules.
 4. Toggle property availability.
 
-### Administrator
+Administrator
 
 1. Log in as an admin.
 2. Review landlord accounts.
@@ -134,4 +134,4 @@ BoardConnect solves a common student problem: finding safe, affordable, and near
 - Landlords manage boarding house listings.
 - Administrators moderate the platform.
 
-The current version is suitable for a final project presentation and can be extended into a production app by completing Firebase persistence, adding real verification workflows, and publishing through the Google Play Console.
+
