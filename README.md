@@ -1,8 +1,8 @@
-# BoardConnect - Student Boarding House Locator
+ BoardConnect - Student Boarding House Locator
 
 BoardConnect is a Kotlin Android mobile application for helping students find boarding houses near major Zambian universities (Mulungushi University MU, Copperbelt University CBU, University of Zambia UNZA and University of Lusaka UNILUS). The app was built as a Mobile Programming final project and includes student, landlord, and administrator workflows in one Android application.
 
-## Project Information
+ Project Information
 
 - Course: Mobile Programming
 - Platform: Android
@@ -13,18 +13,18 @@ BoardConnect is a Kotlin Android mobile application for helping students find bo
 - Play Store URL: Not published
 - Project video: 
 
-## Features
+ Features
 
 - Student account flow with login and account creation screens.
 - Boarding house discovery by university, city, price, availability, and amenities.
 - List view and custom map-style pin view for browsing listings.
 - Property details with photos, price, address, amenities, house rules, landlord contact, reviews, and favorite saving.
-- Google Maps integration using `geo:` intents and browser fallback.
+- Google Maps integration using geo: intents and browser fallback.
 - Landlord dashboard for adding listings and changing availability.
 - Administrator dashboard for approving landlords and removing listings.
 - Firebase Authentication, Firestore, and Storage integration layer with sample in-app data support.
 
-## Test Accounts
+ Test Accounts
 
 Use any password with at least 6 characters.
 
@@ -36,7 +36,7 @@ Admin: admin@boardconnect.com and penelopenachilima26@gmail.com
 
 You can also create a new account from the app. If Firebase is unavailable, the app can still be tested using the selected role.
 
-## Screens and Workflows
+ Screens and Workflows
 
 Student
 
@@ -60,7 +60,7 @@ Administrator
 3. Approve pending landlords.
 4. Remove inappropriate or unavailable listings.
 
-## Technologies Used
+Technologies Used
 
 - Kotlin
 - Android SDK
@@ -86,12 +86,12 @@ app/src/main/res/
   values/                                 App strings and theme
 
 
-## How to Run
+ How to Run
 
 1. Open the project folder in Android Studio.
 2. Let Android Studio sync the Gradle project.
 3. Connect an Android device or start an emulator.
-4. Run the `app` configuration.
+4. Run the app configuration.
 
 You can also build a debug APK from the terminal:
 
@@ -118,7 +118,7 @@ For production use, configure your own Firebase project, add the correct `google
 ## Suggested 2-Minute Project Video Flow
 
 1. Show the app launching and the BoardConnect login screen.
-2. Log in using `student@boardconnect.com`.
+2. Log in using student@boardconnect.com.
 3. Search/filter boarding houses and switch to the map-style view.
 4. Open a listing, show details, favorite/review actions, and Google Maps directions.
 5. Log out or return, then show the landlord dashboard adding/toggling a listing.
