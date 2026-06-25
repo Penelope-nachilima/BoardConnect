@@ -73,7 +73,7 @@ Administrator
 
 ## Project Structure
 
-```text
+
 app/src/main/java/com/mulungushi/boardinglocator/
   MainActivity.kt                         Main Android activity and UI workflows
   data/BoardingRepository.kt              Sample in-app data and app operations
@@ -84,7 +84,7 @@ app/src/main/java/com/mulungushi/boardinglocator/
 app/src/main/res/
   drawable/                               App icon and boarding house photos
   values/                                 App strings and theme
-```
+
 
 ## How to Run
 
