@@ -95,21 +95,19 @@ app/src/main/res/
 
 You can also build a debug APK from the terminal:
 
-```bash
+
 ./gradlew assembleDebug
-```
+
 
 On Windows PowerShell:
 
-```powershell
+
 .\gradlew.bat assembleDebug
-```
+
 
 The debug APK is generated at:
 
-```text
 app/build/outputs/apk/debug/app-debug.apk
-```
 
 ## Firebase Notes
 
