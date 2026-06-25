@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "517721384888",
+    "project_id": "boardconnect-2ac24",
+    "storage_bucket": "boardconnect-2ac24.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:517721384888:android:bab2d141c60a33f11a514d",
+        "android_client_info": {
+          "package_name": "com.mulungushi.boardinglocator"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCO3rc2QV-1GFRNO-pmdl4kh5WuFlJ3uXc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
