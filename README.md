@@ -1,8 +1,8 @@
-# BoardConnect - Student Boarding House Locator
+BoardConnect - Student Boarding House Locator
 
 BoardConnect is a Kotlin Android mobile application for helping students find boarding houses near major Zambian universities (Mulungushi University MU, Copperbelt University CBU, University of Zambia UNZA and University of Lusaka UNILUS). The app was built as a Mobile Programming final project and includes student, landlord, and administrator workflows in one Android application.
 
-## Project Information
+Project Information
 
 - Course: Mobile Programming
 - Platform: Android
@@ -11,9 +11,9 @@ BoardConnect is a Kotlin Android mobile application for helping students find bo
 - Target SDK: 35
 - Backend: Firebase, with sample in-app data
 - Play Store URL: Not published
-- Project video: 
+- Project video: https://drive.google.com/file/d/1hMsQ-mN9WIJfhMrHqVv4LiPeXTmnqtvY/view?usp=drivesdk
 
-## Features
+Features
 
 - Student account flow with login and account creation screens.
 - Boarding house discovery by university, city, price, availability, and amenities.
@@ -24,21 +24,20 @@ BoardConnect is a Kotlin Android mobile application for helping students find bo
 - Administrator dashboard for approving landlords and removing listings.
 - Firebase Authentication, Firestore, and Storage integration layer with sample in-app data support.
 
-## Test Accounts
+Test Accounts
 
 Use any password with at least 6 characters.
 
-| Role | Email |
-| --- | --- |
-| Student | `student@boardconnect.com` |
-| Landlord | `landlord@boardconnect.com` |
-| Admin | `admin@boardconnect.com` |
+Role and Email 
+Student student@boardconnect.com
+Landlord landlord@boardconnect.com
+Admin admin@boardconnect.com or penelopenachilima26@gmail.com
 
 You can also create a new account from the app. If Firebase is unavailable, the app can still be tested using the selected role.
 
-## Screens and Workflows
+Screens and Workflows
 
-### Student
+Student
 
 1. Log in as a student.
 2. Search for boarding houses by campus, city, price, and amenities.
@@ -46,21 +45,21 @@ You can also create a new account from the app. If Firebase is unavailable, the 
 4. Open a boarding house to view details.
 5. Save a favorite, add a review, call/SMS the landlord, or open directions in Google Maps.
 
-### Landlord
+Landlord
 
 1. Log in as a landlord.
 2. View existing listings.
 3. Add a new property with price, address, university, room count, amenities, and rules.
 4. Toggle property availability.
 
-### Administrator
+ Administrator
 
 1. Log in as an admin.
 2. Review landlord accounts.
 3. Approve pending landlords.
 4. Remove inappropriate or unavailable listings.
 
-## Technologies Used
+Technologies Used
 
 - Kotlin
 - Android SDK
@@ -71,9 +70,9 @@ You can also create a new account from the app. If Firebase is unavailable, the 
 - Android intents for Google Maps, phone calls, and SMS
 - Custom native Android views
 
-## Project Structure
+Project Structure
 
-```text
+
 app/src/main/java/com/mulungushi/boardinglocator/
   MainActivity.kt                         Main Android activity and UI workflows
   data/BoardingRepository.kt              Sample in-app data and app operations
@@ -84,9 +83,9 @@ app/src/main/java/com/mulungushi/boardinglocator/
 app/src/main/res/
   drawable/                               App icon and boarding house photos
   values/                                 App strings and theme
-```
 
-## How to Run
+
+ How to Run
 
 1. Open the project folder in Android Studio.
 2. Let Android Studio sync the Gradle project.
@@ -95,32 +94,32 @@ app/src/main/res/
 
 You can also build a debug APK from the terminal:
 
-```bash
+
 ./gradlew assembleDebug
-```
+
 
 On Windows PowerShell:
 
-```powershell
+
 .\gradlew.bat assembleDebug
-```
+
 
 The debug APK is generated at:
 
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
 
-## Firebase Notes
+app/build/outputs/apk/debug/app-debug.apk
+
+
+ Firebase Notes
 
 The project includes Firebase Authentication, Cloud Firestore, and Firebase Storage. Authentication is used for account creation and login. Firestore is used to save and load application data. Firebase Storage is used for landlord house photo uploads.
 
 Firestore collections used by the app:
 
-- `users` stores student, landlord, and administrator profiles.
-- `properties` stores boarding house listings.
-- `reviews` stores student property reviews.
-- `favorites` stores saved listings for each student.
+- users stores student, landlord, and administrator profiles.
+- properties stores boarding house listings.
+- reviews stores student property reviews.
+- favorites stores saved listings for each student.
 
 Firebase Storage path used by the app:
 
@@ -130,7 +129,7 @@ The app also includes sample in-app data so the main project workflows still wor
 
 For production use, configure your own Firebase project, add the correct `google-services.json`, and secure Firestore/Storage rules before publishing.
 
-## Suggested 2-Minute Project Video Flow
+Suggested 2-Minute Project Video Flow
 
 1. Show the app launching and the BoardConnect login screen.
 2. Log in using `student@boardconnect.com`.
@@ -139,7 +138,7 @@ For production use, configure your own Firebase project, add the correct `google
 5. Log out or return, then show the landlord dashboard adding/toggling a listing.
 6. Log in as admin and approve a landlord or remove a listing.
 
-## Presentation Notes
+ Presentation Notes
 
 BoardConnect solves a common student problem: finding safe, affordable, and nearby accommodation. The project includes the full marketplace idea with three roles:
 
