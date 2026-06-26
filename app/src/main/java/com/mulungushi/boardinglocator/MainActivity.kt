@@ -2,6 +2,7 @@ package com.mulungushi.boardinglocator
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -32,12 +33,17 @@ import com.mulungushi.boardinglocator.model.PropertyListing
 import com.mulungushi.boardinglocator.model.SearchFilter
 import com.mulungushi.boardinglocator.model.UserRole
 import com.mulungushi.boardinglocator.ui.PinMapView
+import java.net.URL
 import java.util.Locale
 
 class MainActivity : Activity() {
+    private val pickPropertyPhotosRequest = 42
+
     private var currentUser: AppUser? = null
     private var showingMap = false
     private var selectedAuthRole = UserRole.STUDENT
+    private val selectedPropertyPhotoUris = mutableListOf<Uri>()
+    private var propertyPhotoStatus: TextView? = null
 
     private val pageBackground = Color.rgb(245, 247, 250)
     private val primary = Color.rgb(16, 97, 92)
@@ -54,6 +60,36 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = pageBackground
         showAuthScreen()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != pickPropertyPhotosRequest || resultCode != RESULT_OK || data == null) return
+
+        val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        val clipData = data.clipData
+        if (clipData != null) {
+            for (index in 0 until clipData.itemCount) {
+                val uri = clipData.getItemAt(index).uri
+                try {
+                    contentResolver.takePersistableUriPermission(uri, flags)
+                } catch (_: Exception) {
+                    // Some gallery apps grant temporary access only.
+                }
+                selectedPropertyPhotoUris += uri
+            }
+        } else {
+            data.data?.let { uri ->
+                try {
+                    contentResolver.takePersistableUriPermission(uri, flags)
+                } catch (_: Exception) {
+                    // Some gallery apps grant temporary access only.
+                }
+                selectedPropertyPhotoUris += uri
+            }
+        }
+        val count = selectedPropertyPhotoUris.size
+        propertyPhotoStatus?.text = if (count == 1) "1 photo selected" else "$count photos selected"
     }
 
     private fun showAuthScreen() {
@@ -94,20 +130,20 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "Password must be at least 6 characters.", Toast.LENGTH_SHORT).show()
                 return
             }
-            val demoRole = when (email.lowercase()) {
+            val testRole = when (email.lowercase()) {
                 "student@boardconnect.com" -> UserRole.STUDENT
                 "landlord@boardconnect.com" -> UserRole.LANDLORD
                 "admin@boardconnect.com" -> UserRole.ADMIN
                 else -> null
             }
-            val roleForLogin = demoRole ?: selectedAuthRole
+            val roleForLogin = testRole ?: selectedAuthRole
             val name = when (roleForLogin) {
                 UserRole.LANDLORD -> "BoardConnect Landlord"
                 UserRole.ADMIN -> "BoardConnect Admin"
                 UserRole.STUDENT -> "BoardConnect Student"
             }
 
-            fun openDemoMode(reason: String) {
+            fun openLocalMode(reason: String) {
                 val fallbackUser = BoardingRepository.signInOrRegister(
                     name = name,
                     email = email,
@@ -115,12 +151,31 @@ class MainActivity : Activity() {
                     role = roleForLogin
                 )
                 currentUser = fallbackUser
-                Toast.makeText(this@MainActivity, "Demo access: $reason", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "Offline access: $reason", Toast.LENGTH_SHORT).show()
                 openHomeFor(fallbackUser.role)
             }
 
-            if (demoRole != null) {
-                openDemoMode("presentation account")
+            fun openAfterCloudSync(firebaseUser: AppUser) {
+                currentUser = firebaseUser
+                BoardingRepository.syncFromFirestore {
+                    openHomeFor(firebaseUser.role)
+                }
+            }
+
+            if (testRole != null) {
+                FirebaseBoardConnectService.signInOrCreateUser(
+                    name = name,
+                    email = email,
+                    phone = "+260974316706",
+                    password = password,
+                    role = testRole,
+                    onSuccess = { firebaseUser ->
+                        openAfterCloudSync(firebaseUser)
+                    },
+                    onError = { message ->
+                        openLocalMode(message)
+                    }
+                )
                 return
             }
 
@@ -132,12 +187,11 @@ class MainActivity : Activity() {
                     password = password,
                     role = roleForLogin,
                     onSuccess = { firebaseUser ->
-                        currentUser = firebaseUser
                         Toast.makeText(this@MainActivity, "Account created.", Toast.LENGTH_SHORT).show()
-                        openHomeFor(firebaseUser.role)
+                        openAfterCloudSync(firebaseUser)
                     },
                     onError = { message ->
-                        openDemoMode(message)
+                        openLocalMode(message)
                     }
                 )
             } else {
@@ -145,11 +199,10 @@ class MainActivity : Activity() {
                     email = email,
                     password = password,
                     onSuccess = { firebaseUser ->
-                        currentUser = firebaseUser
-                        openHomeFor(firebaseUser.role)
+                        openAfterCloudSync(firebaseUser)
                     },
                     onError = { message ->
-                        openDemoMode(message)
+                        openLocalMode(message)
                     }
                 )
             }
@@ -209,6 +262,16 @@ class MainActivity : Activity() {
             UserRole.LANDLORD -> showLandlordDashboard()
             UserRole.ADMIN -> showAdminDashboard()
         }
+    }
+
+    private fun logOut() {
+        FirebaseBoardConnectService.signOut()
+        currentUser = null
+        showingMap = false
+        selectedPropertyPhotoUris.clear()
+        propertyPhotoStatus = null
+        Toast.makeText(this, "Logged out.", Toast.LENGTH_SHORT).show()
+        showAuthScreen()
     }
 
     private fun authTopBar(): View =
@@ -522,7 +585,7 @@ class MainActivity : Activity() {
         showingMap = false
 
         val content = baseScroll("Find boarding houses", "Search verified listings near MU, CBU, UNZA, and UNILUS.")
-        addTopActions(content, "Student: ${user.name}") { showAuthScreen() }
+        addTopActions(content, "Student: ${user.name}", "Log out") { logOut() }
 
         val searchInput = input("Search city, area, or keyword", "")
         searchInput.imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -698,7 +761,7 @@ class MainActivity : Activity() {
     private fun showLandlordDashboard() {
         val user = currentUser ?: return showAuthScreen()
         val content = baseScroll("Landlord dashboard", "Create listings, update availability, and manage student inquiries professionally.")
-        addTopActions(content, "Landlord: ${user.name}") { showAuthScreen() }
+        addTopActions(content, "Landlord: ${user.name}", "Log out") { logOut() }
 
         if (!user.verified) {
             content.addView(infoCard("Verification pending", "An administrator must approve this landlord profile before public launch. You can still prepare listings in this prototype."))
@@ -730,6 +793,8 @@ class MainActivity : Activity() {
 
     private fun showCreateListing() {
         val landlord = currentUser ?: return showAuthScreen()
+        selectedPropertyPhotoUris.clear()
+        propertyPhotoStatus = null
         val content = baseScroll("New boarding house", "Add clear listing details for students comparing accommodation options.")
         addTopActions(content, "Create listing") { showLandlordDashboard() }
 
@@ -786,6 +851,9 @@ class MainActivity : Activity() {
                 setTextColor(ink)
             }
         }
+        val photoStatus = smallText("No photos selected").also {
+            propertyPhotoStatus = it
+        }
 
         val formPanel = card().apply {
             addView(panelTitle("Listing details"))
@@ -795,24 +863,53 @@ class MainActivity : Activity() {
             listOf(latitude, longitude, bedrooms, bathrooms, rules).forEach { addView(it) }
             addView(panelTitle("Amenities"))
             addView(wrapChecks(amenityChecks))
+            addView(panelTitle("House photos"))
+            addView(photoStatus)
+            addView(fullWidthSecondaryButton("Select house photos") {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }
+                startActivityForResult(intent, pickPropertyPhotosRequest)
+            })
             addView(fullWidthPrimaryButton("Save listing") {
-                val listing = BoardingRepository.addProperty(
-                    landlord = landlord,
-                    title = title.text.toString().ifBlank { "Untitled boarding house" },
-                    description = description.text.toString(),
-                    price = price.text.toString().toIntOrNull() ?: 0,
-                    address = address.text.toString(),
-                    city = city.text.toString(),
-                    university = universitySpinner.selectedItem.toString(),
-                    latitude = latitude.text.toString().toDoubleOrNull() ?: -14.4339,
-                    longitude = longitude.text.toString().toDoubleOrNull() ?: 28.4464,
-                    bedrooms = bedrooms.text.toString().toIntOrNull() ?: 1,
-                    bathrooms = bathrooms.text.toString().toIntOrNull() ?: 1,
-                    amenities = amenityChecks.filter { it.isChecked }.map { it.text.toString() }.toSet(),
-                    rules = rules.text.toString()
-                )
-                Toast.makeText(this@MainActivity, "Saved ${listing.title}", Toast.LENGTH_SHORT).show()
-                showLandlordDashboard()
+                fun createListing(photoLinks: List<String>) {
+                    val listing = BoardingRepository.addProperty(
+                        landlord = landlord,
+                        title = title.text.toString().ifBlank { "Untitled boarding house" },
+                        description = description.text.toString(),
+                        price = price.text.toString().toIntOrNull() ?: 0,
+                        address = address.text.toString(),
+                        city = city.text.toString(),
+                        university = universitySpinner.selectedItem.toString(),
+                        latitude = latitude.text.toString().toDoubleOrNull() ?: -14.4339,
+                        longitude = longitude.text.toString().toDoubleOrNull() ?: 28.4464,
+                        bedrooms = bedrooms.text.toString().toIntOrNull() ?: 1,
+                        bathrooms = bathrooms.text.toString().toIntOrNull() ?: 1,
+                        amenities = amenityChecks.filter { it.isChecked }.map { it.text.toString() }.toSet(),
+                        rules = rules.text.toString(),
+                        photos = photoLinks
+                    )
+                    Toast.makeText(this@MainActivity, "Saved ${listing.title}", Toast.LENGTH_SHORT).show()
+                    showLandlordDashboard()
+                }
+
+                if (selectedPropertyPhotoUris.isEmpty()) {
+                    createListing(emptyList())
+                } else {
+                    Toast.makeText(this@MainActivity, "Uploading house photos...", Toast.LENGTH_SHORT).show()
+                    BoardingRepository.uploadPropertyPhotos(
+                        landlordId = landlord.id,
+                        photoUris = selectedPropertyPhotoUris.toList(),
+                        onSuccess = { photoLinks -> createListing(photoLinks) },
+                        onError = { message ->
+                            Toast.makeText(this@MainActivity, "Photo upload failed: $message", Toast.LENGTH_LONG).show()
+                        }
+                    )
+                }
             })
         }
         content.addView(formPanel)
@@ -821,7 +918,7 @@ class MainActivity : Activity() {
 
     private fun showAdminDashboard() {
         val content = baseScroll("Admin dashboard", "Verify landlords, moderate listings, and keep the marketplace trustworthy.")
-        addTopActions(content, "Administrator") { showAuthScreen() }
+        addTopActions(content, "Administrator", "Log out") { logOut() }
 
         val landlords = BoardingRepository.getUsers(UserRole.LANDLORD)
         content.addView(infoCard("Platform snapshot", "${BoardingRepository.universities.size} universities | ${BoardingRepository.getProperties().size} listings | ${landlords.count { it.verified }} approved landlords | ${landlords.count { !it.verified }} pending landlords"))
@@ -914,7 +1011,7 @@ class MainActivity : Activity() {
             requestApplyInsets()
         }
 
-    private fun addTopActions(content: LinearLayout, label: String, backAction: () -> Unit) {
+    private fun addTopActions(content: LinearLayout, label: String, buttonText: String = "Back", backAction: () -> Unit) {
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -924,7 +1021,7 @@ class MainActivity : Activity() {
                 bottomMargin = dp(10)
             }
         }
-        top.addView(secondaryButton("Back") { backAction() }, LinearLayout.LayoutParams(dp(92), dp(42)).apply {
+        top.addView(secondaryButton(buttonText) { backAction() }, LinearLayout.LayoutParams(dp(92), dp(42)).apply {
             rightMargin = dp(10)
         })
         top.addView(TextView(this).apply {
@@ -1117,20 +1214,42 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(225, 237, 232), Color.rgb(200, 218, 210), 16)
             clipToOutline = true
             addView(ImageView(context).apply {
-                setImageResource(photoResourceFor(label, index))
                 scaleType = ImageView.ScaleType.CENTER_CROP
+                when {
+                    label.startsWith("content://") || label.startsWith("file://") -> setImageURI(Uri.parse(label))
+                    label.startsWith("http://") || label.startsWith("https://") -> loadRemoteImage(this, label, index)
+                    else -> setImageResource(photoResourceFor(label, index))
+                }
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(View(context).apply {
                 setBackgroundColor(Color.argb(76, 0, 0, 0))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(TextView(context).apply {
-                text = label
+                text = if (label.startsWith("content://") || label.startsWith("file://") || label.startsWith("http")) {
+                    "House photo"
+                } else {
+                    label
+                }
                 gravity = Gravity.BOTTOM or Gravity.START
                 setPadding(dp(10), 0, dp(10), dp(9))
                 setTextColor(Color.WHITE)
                 setTypeface(Typeface.DEFAULT, Typeface.BOLD)
                 textSize = 12f
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun loadRemoteImage(imageView: ImageView, url: String, fallbackIndex: Int) {
+        imageView.setImageResource(photoResourceFor("Exterior", fallbackIndex))
+        Thread {
+            val bitmap = runCatching {
+                URL(url).openStream().use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+            if (bitmap != null) {
+                runOnUiThread {
+                    imageView.setImageBitmap(bitmap)
+                }
+            }
+        }.start()
     }
 
     private fun photoResourceFor(label: String, index: Int): Int {

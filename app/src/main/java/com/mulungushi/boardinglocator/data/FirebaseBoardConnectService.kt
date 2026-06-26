@@ -9,6 +9,10 @@ object FirebaseBoardConnectService {
     private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
     private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
 
+    fun signOut() {
+        auth.signOut()
+    }
+
     fun signInUser(
         email: String,
         password: String,

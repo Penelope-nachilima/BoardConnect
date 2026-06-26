@@ -1,5 +1,9 @@
 package com.mulungushi.boardinglocator.data
 
+import android.net.Uri
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
 import com.mulungushi.boardinglocator.model.AppUser
 import com.mulungushi.boardinglocator.model.PropertyListing
 import com.mulungushi.boardinglocator.model.Review
@@ -9,6 +13,9 @@ import java.util.Locale
 import java.util.UUID
 
 object BoardingRepository {
+    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
+    private val storage: FirebaseStorage by lazy { FirebaseStorage.getInstance() }
+
     val amenities = listOf("Wi-Fi", "Kitchen", "Parking", "Water", "Security", "Study desk")
     val universities = listOf(
         "Mulungushi University",
@@ -21,6 +28,7 @@ object BoardingRepository {
     private val properties = mutableListOf<PropertyListing>()
     private val reviews = mutableListOf<Review>()
     private val favoritesByUser = mutableMapOf<String, MutableSet<String>>()
+    private var firestoreLoaded = false
 
     init {
         val landlordOne = AppUser(
@@ -243,12 +251,13 @@ object BoardingRepository {
         val user = AppUser(
             id = UUID.randomUUID().toString(),
             name = name.ifBlank { role.name.lowercase(Locale.getDefault()).replaceFirstChar { it.uppercase() } },
-            email = normalizedEmail.ifBlank { "${UUID.randomUUID()}@demo.local" },
+            email = normalizedEmail.ifBlank { "${UUID.randomUUID()}@boardconnect.local" },
             phone = phone.ifBlank { "+260000000000" },
             role = role,
             verified = role != UserRole.LANDLORD
         )
         users += user
+        saveUserToFirestore(user)
         return user
     }
 
@@ -259,6 +268,7 @@ object BoardingRepository {
         val index = users.indexOfFirst { it.id == userId }
         if (index >= 0) {
             users[index] = users[index].copy(verified = true)
+            saveUserToFirestore(users[index])
         }
     }
 
@@ -300,7 +310,8 @@ object BoardingRepository {
         bedrooms: Int,
         bathrooms: Int,
         amenities: Set<String>,
-        rules: String
+        rules: String,
+        photos: List<String> = listOf("Room photo", "Outside photo")
     ): PropertyListing {
         val listing = PropertyListing(
             id = UUID.randomUUID().toString(),
@@ -320,20 +331,73 @@ object BoardingRepository {
             amenities = amenities,
             houseRules = rules,
             available = true,
-            photos = listOf("Room photo", "Outside photo")
+            photos = photos.ifEmpty { listOf("Room photo", "Outside photo") }
         )
         properties.add(0, listing)
+        savePropertyToFirestore(listing)
         return listing
     }
 
+    fun uploadPropertyPhotos(
+        landlordId: String,
+        photoUris: List<Uri>,
+        onSuccess: (List<String>) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        if (photoUris.isEmpty()) {
+            onSuccess(emptyList())
+            return
+        }
+
+        val downloadUrls = mutableListOf<String>()
+        var completed = 0
+        var failed = false
+
+        photoUris.forEach { uri ->
+            val photoRef = storage.reference.child("property_photos/$landlordId/${UUID.randomUUID()}.jpg")
+            photoRef.putFile(uri)
+                .addOnSuccessListener {
+                    photoRef.downloadUrl
+                        .addOnSuccessListener { downloadUri ->
+                            if (failed) return@addOnSuccessListener
+                            downloadUrls += downloadUri.toString()
+                            completed += 1
+                            if (completed == photoUris.size) {
+                                onSuccess(downloadUrls)
+                            }
+                        }
+                        .addOnFailureListener { error ->
+                            if (!failed) {
+                                failed = true
+                                onError(error.localizedMessage ?: "Could not read uploaded photo link.")
+                            }
+                        }
+                }
+                .addOnFailureListener { error ->
+                    if (!failed) {
+                        failed = true
+                        onError(error.localizedMessage ?: "Could not upload property photo.")
+                    }
+                }
+        }
+    }
+
     fun setAvailability(propertyId: String, available: Boolean) {
-        getProperty(propertyId)?.available = available
+        getProperty(propertyId)?.let { listing ->
+            listing.available = available
+            savePropertyToFirestore(listing)
+        }
     }
 
     fun removeProperty(propertyId: String) {
         properties.removeAll { it.id == propertyId }
         reviews.removeAll { it.propertyId == propertyId }
         favoritesByUser.values.forEach { it.remove(propertyId) }
+        db.collection("properties").document(propertyId).delete()
+        db.collection("reviews").whereEqualTo("propertyId", propertyId).get()
+            .addOnSuccessListener { snapshot ->
+                snapshot.documents.forEach { it.reference.delete() }
+            }
     }
 
     fun isFavorite(userId: String, propertyId: String): Boolean =
@@ -343,9 +407,11 @@ object BoardingRepository {
         val favorites = favoritesByUser.getOrPut(userId) { mutableSetOf() }
         return if (favorites.contains(propertyId)) {
             favorites.remove(propertyId)
+            saveFavoritesToFirestore(userId)
             false
         } else {
             favorites.add(propertyId)
+            saveFavoritesToFirestore(userId)
             true
         }
     }
@@ -356,7 +422,7 @@ object BoardingRepository {
     }
 
     fun addReview(user: AppUser, propertyId: String, rating: Int, comment: String) {
-        reviews += Review(
+        val review = Review(
             id = UUID.randomUUID().toString(),
             propertyId = propertyId,
             userId = user.id,
@@ -364,6 +430,8 @@ object BoardingRepository {
             rating = rating.coerceIn(1, 5),
             comment = comment.ifBlank { "No comment provided." }
         )
+        reviews += review
+        saveReviewToFirestore(review)
     }
 
     fun reviewsFor(propertyId: String): List<Review> =
@@ -373,4 +441,190 @@ object BoardingRepository {
         val values = reviewsFor(propertyId)
         return if (values.isEmpty()) 0.0 else values.map { it.rating }.average()
     }
+
+    fun syncFromFirestore(onComplete: () -> Unit = {}) {
+        if (firestoreLoaded) {
+            onComplete()
+            return
+        }
+
+        var pendingRequests = 4
+        fun finishOne() {
+            pendingRequests -= 1
+            if (pendingRequests == 0) {
+                firestoreLoaded = true
+                onComplete()
+            }
+        }
+
+        db.collection("users").get()
+            .addOnSuccessListener { snapshot ->
+                snapshot.documents.mapNotNull { it.toAppUser() }.forEach { remoteUser ->
+                    val index = users.indexOfFirst { it.id == remoteUser.id }
+                    if (index >= 0) users[index] = remoteUser else users += remoteUser
+                }
+                finishOne()
+            }
+            .addOnFailureListener { finishOne() }
+
+        db.collection("properties").get()
+            .addOnSuccessListener { snapshot ->
+                val remoteProperties = snapshot.documents.mapNotNull { it.toPropertyListing() }
+                if (remoteProperties.isNotEmpty()) {
+                    properties.clear()
+                    properties += remoteProperties.sortedBy { it.pricePerMonth }
+                } else {
+                    properties.forEach { savePropertyToFirestore(it) }
+                }
+                finishOne()
+            }
+            .addOnFailureListener { finishOne() }
+
+        db.collection("reviews").get()
+            .addOnSuccessListener { snapshot ->
+                val remoteReviews = snapshot.documents.mapNotNull { it.toReview() }
+                if (remoteReviews.isNotEmpty()) {
+                    reviews.clear()
+                    reviews += remoteReviews
+                } else {
+                    reviews.forEach { saveReviewToFirestore(it) }
+                }
+                finishOne()
+            }
+            .addOnFailureListener { finishOne() }
+
+        db.collection("favorites").get()
+            .addOnSuccessListener { snapshot ->
+                snapshot.documents.forEach { document ->
+                    val propertyIds = document.stringList("propertyIds").toMutableSet()
+                    if (propertyIds.isNotEmpty()) {
+                        favoritesByUser[document.id] = propertyIds
+                    }
+                }
+                finishOne()
+            }
+            .addOnFailureListener { finishOne() }
+    }
+
+    private fun saveUserToFirestore(user: AppUser) {
+        db.collection("users").document(user.id).set(user.toFirestoreMap())
+    }
+
+    private fun savePropertyToFirestore(listing: PropertyListing) {
+        db.collection("properties").document(listing.id).set(listing.toFirestoreMap())
+    }
+
+    private fun saveReviewToFirestore(review: Review) {
+        db.collection("reviews").document(review.id).set(review.toFirestoreMap())
+    }
+
+    private fun saveFavoritesToFirestore(userId: String) {
+        db.collection("favorites").document(userId).set(
+            mapOf(
+                "userId" to userId,
+                "propertyIds" to favoritesByUser[userId].orEmpty().toList(),
+                "updatedAt" to System.currentTimeMillis()
+            )
+        )
+    }
+
+    private fun AppUser.toFirestoreMap(): Map<String, Any?> =
+        mapOf(
+            "id" to id,
+            "name" to name,
+            "email" to email,
+            "phone" to phone,
+            "role" to role.name,
+            "verified" to verified,
+            "updatedAt" to System.currentTimeMillis()
+        )
+
+    private fun PropertyListing.toFirestoreMap(): Map<String, Any?> =
+        mapOf(
+            "id" to id,
+            "landlordId" to landlordId,
+            "landlordName" to landlordName,
+            "landlordPhone" to landlordPhone,
+            "title" to title,
+            "description" to description,
+            "pricePerMonth" to pricePerMonth,
+            "address" to address,
+            "city" to city,
+            "university" to university,
+            "latitude" to latitude,
+            "longitude" to longitude,
+            "bedrooms" to bedrooms,
+            "bathrooms" to bathrooms,
+            "amenities" to amenities.toList(),
+            "houseRules" to houseRules,
+            "available" to available,
+            "photos" to photos,
+            "updatedAt" to System.currentTimeMillis()
+        )
+
+    private fun Review.toFirestoreMap(): Map<String, Any?> =
+        mapOf(
+            "id" to id,
+            "propertyId" to propertyId,
+            "userId" to userId,
+            "userName" to userName,
+            "rating" to rating,
+            "comment" to comment,
+            "createdAt" to System.currentTimeMillis()
+        )
+
+    private fun DocumentSnapshot.toAppUser(): AppUser? {
+        val role = runCatching { UserRole.valueOf(getString("role").orEmpty()) }.getOrNull() ?: return null
+        return AppUser(
+            id = getString("id").orEmpty().ifBlank { id },
+            name = getString("name").orEmpty(),
+            email = getString("email").orEmpty(),
+            phone = getString("phone").orEmpty(),
+            role = role,
+            verified = getBoolean("verified") ?: role != UserRole.LANDLORD
+        )
+    }
+
+    private fun DocumentSnapshot.toPropertyListing(): PropertyListing? {
+        val listingId = getString("id").orEmpty().ifBlank { id }
+        val title = getString("title").orEmpty()
+        if (listingId.isBlank() || title.isBlank()) return null
+        return PropertyListing(
+            id = listingId,
+            landlordId = getString("landlordId").orEmpty(),
+            landlordName = getString("landlordName").orEmpty(),
+            landlordPhone = getString("landlordPhone").orEmpty(),
+            title = title,
+            description = getString("description").orEmpty(),
+            pricePerMonth = getLong("pricePerMonth")?.toInt() ?: 0,
+            address = getString("address").orEmpty(),
+            city = getString("city").orEmpty(),
+            university = getString("university").orEmpty(),
+            latitude = getDouble("latitude") ?: 0.0,
+            longitude = getDouble("longitude") ?: 0.0,
+            bedrooms = getLong("bedrooms")?.toInt() ?: 0,
+            bathrooms = getLong("bathrooms")?.toInt() ?: 0,
+            amenities = stringList("amenities").toSet(),
+            houseRules = getString("houseRules").orEmpty(),
+            available = getBoolean("available") ?: true,
+            photos = stringList("photos")
+        )
+    }
+
+    private fun DocumentSnapshot.toReview(): Review? {
+        val reviewId = getString("id").orEmpty().ifBlank { id }
+        val propertyId = getString("propertyId").orEmpty()
+        if (reviewId.isBlank() || propertyId.isBlank()) return null
+        return Review(
+            id = reviewId,
+            propertyId = propertyId,
+            userId = getString("userId").orEmpty(),
+            userName = getString("userName").orEmpty(),
+            rating = getLong("rating")?.toInt()?.coerceIn(1, 5) ?: 1,
+            comment = getString("comment").orEmpty()
+        )
+    }
+
+    private fun DocumentSnapshot.stringList(field: String): List<String> =
+        (get(field) as? List<*>).orEmpty().mapNotNull { it as? String }
 }
