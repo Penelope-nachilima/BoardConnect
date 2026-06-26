@@ -71,7 +71,7 @@ Technologies Used
 - Android intents for Google Maps, phone calls, and SMS
 - Custom native Android views
 
-## Project Structure
+Project Structure
 
 
 app/src/main/java/com/mulungushi/boardinglocator/
